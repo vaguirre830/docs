@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Chomp Championship: Color Surge</title>
+    <!-- Tailwind CSS for UI overlays -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;900&display=swap');
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0d1117;
+            font-family: 'Nunito', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        .font-game {
+            font-family: 'Fredoka One', cursive;
+        }
+
+        /* Glassmorphism UI */
+        .glass-panel {
+            background: rgba(22, 27, 34, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        .btn-arcade {
+            transition: all 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-arcade:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        /* Pulsing Glow Animation */
+        @keyframes pulseGlow {
+            0% { box-shadow: 0 0 15px rgba(255, 255, 255, 0.2); }
+            50% { box-shadow: 0 0 30px rgba(255, 255, 255, 0.6); }
+            100% { box-shadow: 0 0 15px rgba(255, 255, 255, 0.2); }
+        }
+
+        .glow-effect {
+            animation: pulseGlow 2s infinite;
+        }
+
+        /* Canvas styling */
+        #gameCanvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        #uiOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .interactive {
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body class="bg-gray-950 text-white flex items-center justify-center min-h-screen">
+
+    <!-- Canvas for 2D Game Rendering -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI Overlay Layer -->
+    <div id="uiOverlay" class="flex flex-col justify-between p-4 md:p-6">
+
+        <!-- HUD Header (Active during Game) -->
+        <div id="gameHUD" class="hidden flex justify-between items-center w-full max-w-5xl mx-auto">
+            <!-- Left: Health / Lives & Color Indicator -->
+            <div class="flex items-center space-x-4 glass-panel p-3 px-5 rounded-2xl">
+                <div id="colorIndicator" class="w-8 h-8 rounded-full border-2 border-white shadow-lg transition-colors duration-300"></div>
+                <div class="flex flex-col">
+                    <span class="text-xs text-gray-400 font-bold uppercase tracking-wider">Mouth Power</span>
+                    <div id="livesContainer" class="flex space-x-1 text-xl text-red-500">
+                        <i class="fa-solid font-bold fa-heart"></i>
+                        <i class="fa-solid font-bold fa-heart"></i>
+                        <i class="fa-solid font-bold fa-heart"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center: Time & Combo -->
+            <div class="glass-panel p-3 px-6 rounded-2xl text-center">
+                <div class="text-xs text-gray-400 font-bold uppercase tracking-wider">Survived</div>
+                <div id="hudTimer" class="font-game text-2xl text-amber-400">00:00</div>
+                <div id="hudCombo" class="text-xs font-bold text-pink-400 opacity-0 transition-opacity">1x COMBO!</div>
+            </div>
+
+            <!-- Right: Score & High Score -->
+            <div class="glass-panel p-3 px-5 rounded-2xl text-right">
+                <div class="text-xs text-gray-400 font-bold uppercase tracking-wider">Score</div>
+                <div id="hudScore" class="font-game text-2xl text-cyan-400">00000</div>
+            </div>
+        </div>
+
+        <!-- Touch Controls (Mobile Overlay) -->
+        <div id="mobileControls" class="hidden md:hidden justify-between items-end w-full pb-4 px-2 interactive">
+            <div id="touchJoystick" class="w-28 h-28 bg-white/10 border-2 border-white/20 rounded-full flex items-center justify-center relative touch-none">
+                <div id="touchKnob" class="w-12 h-12 bg-white/40 rounded-full absolute transition-transform"></div>
+            </div>
+            <button id="touchChompBtn" class="w-24 h-24 bg-red-500/80 active:bg-red-600 text-white font-game rounded-full flex items-center justify-center text-xl shadow-2xl border-4 border-white/40 touch-none">
+                CHOMP!
+            </button>
+        </div>
+
+        <!-- START MENU SCREEN -->
+        <div id="startScreen" class="interactive flex flex-col items-center justify-center my-auto w-full max-w-md mx-auto glass-panel p-8 rounded-3xl text-center glow-effect">
+            <div class="text-amber-400 text-5xl mb-2">
+                <i class="fa-solid fa-hippo"></i>
+            </div>
+            <h1 class="font-game text-4xl md:text-5xl text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-yellow-400 to-green-400 mb-1">
+                CHOMP SURGE
+            </h1>
+            <p class="text-gray-300 text-sm mb-6">Match your Hippo's color to smash incoming blocks!</p>
+
+            <!-- Instructions -->
+            <div class="bg-gray-900/60 p-4 rounded-xl text-xs text-gray-300 mb-6 space-y-2 text-left w-full border border-gray-800">
+                <div class="flex items-center space-x-2">
+                    <span class="bg-green-500 text-black px-2 py-0.5 rounded font-bold">MOVE</span>
+                    <span>WASD / Arrow Keys or Mobile Touch</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="bg-amber-500 text-black px-2 py-0.5 rounded font-bold">CHOMP</span>
+                    <span>Spacebar / Left Click to Stretch & Chomp</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="bg-purple-500 text-white px-2 py-0.5 rounded font-bold">PELLET</span>
+                    <span>Grab Glowing Pellets to Switch Color!</span>
+                </div>
+                <div class="text-red-400 font-bold mt-1 text-center">⚠️ Chomping wrong colors damages your Hippo!</div>
+            </div>
+
+            <!-- Color Selection -->
+            <div class="w-full mb-6">
+                <label class="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Choose Hippo Color</label>
+                <div class="grid grid-cols-4 gap-3">
+                    <button data-color="red" class="color-select-btn btn-arcade bg-red-500 hover:bg-red-400 h-14 rounded-2xl flex items-center justify-center text-2xl border-2 border-white/50 ring-4 ring-white/0 transition-all">
+                        🔴
+                    </button>
+                    <button data-color="blue" class="color-select-btn btn-arcade bg-blue-500 hover:bg-blue-400 h-14 rounded-2xl flex items-center justify-center text-2xl border-2 border-white/50 ring-4 ring-white/0 transition-all">
+                        🔵
+                    </button>
+                    <button data-color="green" class="color-select-btn btn-arcade bg-green-500 hover:bg-green-400 h-14 rounded-2xl flex items-center justify-center text-2xl border-2 border-white/50 ring-4 ring-white/0 transition-all">
+                        🟢
+                    </button>
+                    <button data-color="yellow" class="color-select-btn btn-arcade bg-yellow-400 hover:bg-yellow-300 h-14 rounded-2xl flex items-center justify-center text-2xl border-2 border-white/50 ring-4 ring-white/0 transition-all">
+                        🟡
+                    </button>
+                </div>
+            </div>
+
+            <!-- High Score Display -->
+            <div class="text-xs text-gray-400 mb-6">
+                HIGH SCORE: <span id="startHighScore" class="text-amber-400 font-bold text-base">0</span>
+            </div>
+
+            <button id="startBtn" class="btn-arcade w-full py-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-game text-xl rounded-2xl shadow-lg border-b-4 border-amber-700">
+                START ARENA!
+            </button>
+        </div>
+
+        <!-- GAME OVER SCREEN -->
+        <div id="gameOverScreen" class="hidden interactive flex flex-col items-center justify-center my-auto w-full max-w-md mx-auto glass-panel p-8 rounded-3xl text-center">
+            <div class="text-red-500 text-5xl mb-2">
+                <i class="fa-solid fa-skull-crossbones"></i>
+            </div>
+            <h2 class="font-game text-4xl text-red-500 mb-1">KNOCKED OUT!</h2>
+            <p class="text-gray-400 text-sm mb-6">You bit off more than you could chew!</p>
+
+            <div class="bg-gray-900/80 p-5 rounded-2xl w-full mb-6 space-y-3 text-left border border-gray-800">
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400 text-sm">Final Score</span>
+                    <span id="goScore" class="font-game text-2xl text-cyan-400">0</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400 text-sm">Survival Time</span>
+                    <span id="goTime" class="font-game text-xl text-amber-400">00:00</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400 text-sm">Blocks Chomped</span>
+                    <span id="goBlocks" class="font-game text-xl text-green-400">0</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-400 text-sm">Max Combo</span>
+                    <span id="goCombo" class="font-game text-xl text-pink-400">0x</span>
+                </div>
+                <div class="pt-2 border-t border-gray-800 flex justify-between items-center">
+                    <span class="text-gray-400 text-sm">Personal Best</span>
+                    <span id="goHighScore" class="font-game text-xl text-yellow-400">0</span>
+                </div>
+            </div>
+
+            <button id="restartBtn" class="btn-arcade w-full py-4 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-game text-xl rounded-2xl shadow-lg border-b-4 border-green-800">
+                PLAY AGAIN
+            </button>
+        </div>
+
+        <!-- Color Wheel Overlay (Triggers when collecting Power Pellet) -->
+        <div id="colorWheelModal" class="hidden interactive fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-50">
+            <div class="glass-panel p-6 rounded-3xl text-center max-w-xs w-full glow-effect">
+                <h3 class="font-game text-2xl text-amber-400 mb-2">POWER PELLET!</h3>
+                <p class="text-xs text-gray-300 mb-4">Pick a new color to match the arena!</p>
+                <div class="grid grid-cols-2 gap-4">
+                    <button data-color="red" class="wheel-btn btn-arcade bg-red-500 h-20 rounded-2xl flex flex-col items-center justify-center font-game text-white border-2 border-white/50">
+                        <span class="text-2xl">🔴</span> RED
+                    </button>
+                    <button data-color="blue" class="wheel-btn btn-arcade bg-blue-500 h-20 rounded-2xl flex flex-col items-center justify-center font-game text-white border-2 border-white/50">
+                        <span class="text-2xl">🔵</span> BLUE
+                    </button>
+                    <button data-color="green" class="wheel-btn btn-arcade bg-green-500 h-20 rounded-2xl flex flex-col items-center justify-center font-game text-white border-2 border-white/50">
+                        <span class="text-2xl">🟢</span> GREEN
+                    </button>
+                    <button data-color="yellow" class="wheel-btn btn-arcade bg-yellow-400 h-20 rounded-2xl flex flex-col items-center justify-center font-game text-black border-2 border-white/50">
+                        <span class="text-2xl">🟡</span> YELLOW
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- GAME ENGINE & LOGIC SCRIPT -->
+    <script>
+        // --- SOUND ENGINE (Web Audio API) ---
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playChomp() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, this.ctx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.6, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.15);
+            }
+
+            playCrunch() {
+                if (!this.ctx) return;
+                // Burst of noise for crunching same-color block
+                const bufferSize = this.ctx.sampleRate * 0.1;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(800, this.ctx.currentTime);
+                filter.frequency.exponentialRampToValueAtTime(100, this.ctx.currentTime + 0.1);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.8, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start();
+            }
+
+            playDamage() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(120, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(40, this.ctx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.7, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.3);
+            }
+
+            playPellet() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(800, this.ctx.currentTime + 0.25);
+                gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.25);
+            }
+
+            playGameOver() {
+                if (!this.ctx) return;
+                const notes = [200, 150, 100, 60];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.15);
+                    gain.gain.setValueAtTime(0.5, this.ctx.currentTime + idx * 0.15);
+                    gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + idx * 0.15 + 0.2);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(this.ctx.currentTime + idx * 0.15);
+                    osc.stop(this.ctx.currentTime + idx * 0.15 + 0.2);
+                });
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        // --- COLOR DEFINITIONS ---
+        const COLOR_MAP = {
+            red: { hex: '#FF4136', name: 'RED', shadow: 'rgba(255, 65, 54, 0.6)' },
+            blue: { hex: '#0074D9', name: 'BLUE', shadow: 'rgba(0, 116, 217, 0.6)' },
+            green: { hex: '#2ECC40', name: 'GREEN', shadow: 'rgba(46, 204, 64, 0.6)' },
+            yellow: { hex: '#FFDC00', name: 'YELLOW', shadow: 'rgba(255, 220, 0, 0.6)' }
+        };
+        const COLOR_KEYS = ['red', 'blue', 'green', 'yellow'];
+
+        // --- GAME STATE ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameState = 'START'; // START, PLAYING, PAUSED, GAMEOVER
+        let selectedColor = 'red';
+        let score = 0;
+        let lives = 3;
+        let survivalTime = 0; // Accumulated active play time in seconds
+        let lastFrameTime = 0; // For Delta Time calculation
+        let blocksChomped = 0;
+        let comboCount = 0;
+        let maxCombo = 0;
+        let highScore = parseInt(localStorage.getItem('chomp_surge_highscore') || '0');
+
+        let arenaRadius = 300;
+        let arenaCenter = { x: 0, y: 0 };
+        let screenShake = 0;
+
+        // Key states
+        const keys = {};
+
+        // Mobile Touch Control state
+        let touchMove = { x: 0, y: 0 };
+        let isMobile = false;
+
+        // Particle System
+        let particles = [];
+        let floatingTexts = [];
+
+        // Game Entities
+        let player;
+        let blocks = [];
+        let powerPellets = [];
+        let spawnTimer = 0;
+        let spawnInterval = 90; // Frames
+        let powerPelletTimer = 0;
+
+        // Check mobile device
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+            isMobile = true;
+        }
+
+        // Window resize setup
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            arenaCenter.x = canvas.width / 2;
+            arenaCenter.y = canvas.height / 2;
+            arenaRadius = Math.min(canvas.width, canvas.height) * 0.42;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- PLAYER CLASS ---
+        class HippoPlayer {
+            constructor(x, y, colorKey) {
+                this.x = x;
+                this.y = y;
+                this.radius = 26;
+                this.colorKey = colorKey;
+                this.speed = 5.5;
+                this.angle = 0; // Facing direction in radians
+
+                // Chomping mechanic
+                this.isChomping = false;
+                this.chompProgress = 0; // 0 to 1
+                this.chompSpeed = 0.15;
+                this.mouthReach = 35; // How far jaw extends
+
+                // Invulnerability / Knockback
+                this.invulnerableTimer = 0;
+                this.vx = 0;
+                this.vy = 0;
+            }
+
+            setColor(newColor) {
+                this.colorKey = newColor;
+                document.getElementById('colorIndicator').style.backgroundColor = COLOR_MAP[newColor].hex;
+            }
+
+            update() {
+                // Movement Handling
+                let moveX = 0;
+                let moveY = 0;
+
+                if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+                if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+                // Add mobile joystick input
+                if (touchMove.x !== 0 || touchMove.y !== 0) {
+                    moveX = touchMove.x;
+                    moveY = touchMove.y;
+                }
+
+                // Normalize movement vector
+                const mag = Math.hypot(moveX, moveY);
+                if (mag > 0) {
+                    const normX = moveX / mag;
+                    const normY = moveY / mag;
+                    this.vx = normX * this.speed;
+                    this.vy = normY * this.speed;
+
+                    // Update facing angle smoothly
+                    const targetAngle = Math.atan2(normY, normX);
+                    this.angle = targetAngle;
+                } else {
+                    this.vx *= 0.8;
+                    this.vy *= 0.8;
+                }
+
+                // Apply velocity
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Constrain to Circular Arena
+                const distFromCenter = Math.hypot(this.x - arenaCenter.x, this.y - arenaCenter.y);
+                if (distFromCenter + this.radius > arenaRadius) {
+                    const angle = Math.atan2(this.y - arenaCenter.y, this.x - arenaCenter.x);
+                    this.x = arenaCenter.x + Math.cos(angle) * (arenaRadius - this.radius);
+                    this.y = arenaCenter.y + Math.sin(angle) * (arenaRadius - this.radius);
+                }
+
+                // Chomp Animation update
+                if (this.isChomping) {
+                    this.chompProgress += this.chompSpeed;
+                    if (this.chompProgress >= 1) {
+                        this.isChomping = false;
+                        this.chompProgress = 0;
+                    }
+                }
+
+                if (this.invulnerableTimer > 0) {
+                    this.invulnerableTimer--;
+                }
+            }
+
+            chomp() {
+                if (!this.isChomping) {
+                    this.isChomping = true;
+                    this.chompProgress = 0;
+                    sound.playChomp();
+                }
+            }
+
+            // Returns the current reach box/circle for hitting blocks
+            getMouthPosition() {
+                const extension = Math.sin(this.chompProgress * Math.PI) * this.mouthReach;
+                return {
+                    x: this.x + Math.cos(this.angle) * (this.radius + extension),
+                    y: this.y + Math.sin(this.angle) * (this.radius + extension),
+                    radius: 22
+                };
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                // Invulnerability flicker
+                if (this.invulnerableTimer > 0 && Math.floor(Date.now() / 80) % 2 === 0) {
+                    ctx.globalAlpha = 0.5;
+                }
+
+                const colorInfo = COLOR_MAP[this.colorKey];
+
+                // Outer aura
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius + 6, 0, Math.PI * 2);
+                ctx.fillStyle = colorInfo.shadow;
+                ctx.fill();
+
+                // Hippo Body
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = colorInfo.hex;
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.stroke();
+
+                // Hippo Ears
+                ctx.fillStyle = colorInfo.hex;
+                ctx.beginPath();
+                ctx.arc(-8, -this.radius + 2, 8, 0, Math.PI * 2);
+                ctx.arc(-8, this.radius - 2, 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Eyes
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.arc(4, -10, 6, 0, Math.PI * 2);
+                ctx.arc(4, 10, 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(6, -10, 3, 0, Math.PI * 2);
+                ctx.arc(6, 10, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Snout / Mouth extension
+                const extension = Math.sin(this.chompProgress * Math.PI) * this.mouthReach;
+                
+                ctx.fillStyle = colorInfo.hex;
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 3;
+
+                // Jaw top
+                ctx.beginPath();
+                ctx.arc(12 + extension, -6, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Jaw bottom
+                ctx.beginPath();
+                ctx.arc(12 + extension, 6, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Nostrils
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(18 + extension, -4, 2.5, 0, Math.PI * 2);
+                ctx.arc(18 + extension, 4, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        // --- BLOCK / PELLET CLASS ---
+        class Block {
+            constructor() {
+                // Spawn on outer edge of arena
+                const angle = Math.random() * Math.PI * 2;
+                this.x = arenaCenter.x + Math.cos(angle) * (arenaRadius - 10);
+                this.y = arenaCenter.y + Math.sin(angle) * (arenaRadius - 10);
+                
+                this.size = 28;
+                this.colorKey = COLOR_KEYS[Math.floor(Math.random() * COLOR_KEYS.length)];
+                
+                // Target: Launch towards arena center or random drift
+                const targetX = arenaCenter.x + (Math.random() - 0.5) * arenaRadius * 0.8;
+                const targetY = arenaCenter.y + (Math.random() - 0.5) * arenaRadius * 0.8;
+                
+                const dirAngle = Math.atan2(targetY - this.y, targetX - this.x);
+                const baseSpeed = 1.8 + Math.min(3, (Date.now() - startTime) / 25000); // Speed scales up over time
+                this.vx = Math.cos(dirAngle) * baseSpeed;
+                this.vy = Math.sin(dirAngle) * baseSpeed;
+
+                this.rotation = 0;
+                this.rotSpeed = (Math.random() - 0.5) * 0.08;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.rotation += this.rotSpeed;
+
+                // Bounce off Arena Walls
+                const dist = Math.hypot(this.x - arenaCenter.x, this.y - arenaCenter.y);
+                if (dist + this.size / 2 > arenaRadius) {
+                    const normalAngle = Math.atan2(this.y - arenaCenter.y, this.x - arenaCenter.x);
+                    // Reflect velocity vector
+                    const dot = this.vx * Math.cos(normalAngle) + this.vy * Math.sin(normalAngle);
+                    this.vx -= 2 * dot * Math.cos(normalAngle);
+                    this.vy -= 2 * dot * Math.sin(normalAngle);
+
+                    // Nudge inside
+                    this.x = arenaCenter.x + Math.cos(normalAngle) * (arenaRadius - this.size / 2 - 2);
+                    this.y = arenaCenter.y + Math.sin(normalAngle) * (arenaRadius - this.size / 2 - 2);
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+
+                const colorHex = COLOR_MAP[this.colorKey].hex;
+
+                // Glow
+                ctx.shadowColor = colorHex;
+                ctx.shadowBlur = 12;
+
+                // Block body
+                ctx.fillStyle = colorHex;
+                ctx.beginPath();
+                ctx.roundRect(-this.size / 2, -this.size / 2, this.size, this.size, 8);
+                ctx.fill();
+
+                // Inner highlight
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        // --- POWER PELLET CLASS ---
+        class PowerPellet {
+            constructor() {
+                // Spawn randomly within the inner arena area
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.random() * (arenaRadius * 0.6);
+                this.x = arenaCenter.x + Math.cos(angle) * dist;
+                this.y = arenaCenter.y + Math.sin(angle) * dist;
+                this.radius = 16;
+                this.pulse = 0;
+            }
+
+            update() {
+                this.pulse += 0.08;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                const scale = 1 + Math.sin(this.pulse) * 0.15;
+                ctx.scale(scale, scale);
+
+                // Rainbow pulsating aura
+                const hue = (Date.now() / 10) % 360;
+                ctx.shadowColor = `hsl(${hue}, 100%, 50%)`;
+                ctx.shadowBlur = 20;
+
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `hsl(${hue}, 100%, 60%)`;
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Icon inside
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = '900 14px "Font Awesome 6 Free"';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('⚡', 0, 1);
+
+                ctx.restore();
+            }
+        }
+
+        // --- PARTICLE EFFECT CLASS ---
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.radius = Math.random() * 4 + 2;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 6 + 2;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.03 + 0.02;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= 0.95;
+                this.vy *= 0.95;
+                this.alpha -= this.decay;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // --- FLOATING TEXT ANIMATION ---
+        class FloatingText {
+            constructor(x, y, text, color) {
+                this.x = x;
+                this.y = y;
+                this.text = text;
+                this.color = color;
+                this.alpha = 1;
+                this.vy = -2;
+            }
+
+            update() {
+                this.y += this.vy;
+                this.alpha -= 0.025;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.fillStyle = this.color;
+                ctx.font = '900 20px "Fredoka One", cursive';
+                ctx.textAlign = 'center';
+                ctx.fillText(this.text, this.x, this.y);
+                ctx.restore();
+            }
+        }
+
+        // --- GAME INIT & LOOP ---
+
+        function initGame() {
+            score = 0;
+            lives = 3;
+            blocksChomped = 0;
+            comboCount = 0;
+            maxCombo = 0;
+            survivalTime = 0;
+            lastFrameTime = performance.now();
+            blocks = [];
+            powerPellets = [];
+            particles = [];
+            floatingTexts = [];
+            spawnInterval = 80;
+            powerPelletTimer = 0;
+
+            player = new HippoPlayer(arenaCenter.x, arenaCenter.y, selectedColor);
+
+            updateHUD();
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('gameHUD').classList.remove('hidden');
+
+            if (isMobile) {
+                document.getElementById('mobileControls').classList.remove('hidden');
+                document.getElementById('mobileControls').classList.add('flex');
+            }
+
+            gameState = 'PLAYING';
+        }
+
+        function createExplosion(x, y, colorHex, count = 15) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, colorHex));
+            }
+        }
+
+        function spawnPowerPellet() {
+            powerPellets.push(new PowerPellet());
+        }
+
+        function triggerColorWheel() {
+            gameState = 'PAUSED';
+            sound.playPellet();
+            const modal = document.getElementById('colorWheelModal');
+            modal.classList.remove('hidden');
+        }
+
+        function selectNewColor(colorKey) {
+            player.setColor(colorKey);
+            // Grant invulnerability and clear immediate vicinity of blocks upon resuming
+            player.invulnerableTimer = 60; // ~1 sec protection
+            for (let i = blocks.length - 1; i >= 0; i--) {
+                const dist = Math.hypot(player.x - blocks[i].x, player.y - blocks[i].y);
+                if (dist < 100) {
+                    blocks.splice(i, 1);
+                }
+            }
+            document.getElementById('colorWheelModal').classList.add('hidden');
+            gameState = 'PLAYING';
+            lastFrameTime = performance.now(); // Reset delta timer on resume
+            createExplosion(player.x, player.y, COLOR_MAP[colorKey].hex, 25);
+        }
+
+        function triggerScreenShake(amount = 10) {
+            screenShake = amount;
+        }
+
+        function handleGameOver() {
+            gameState = 'GAMEOVER';
+            sound.playGameOver();
+
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('chomp_surge_highscore', highScore.toString());
+            }
+
+            document.getElementById('gameHUD').classList.add('hidden');
+            document.getElementById('mobileControls').classList.add('hidden');
+
+            document.getElementById('goScore').innerText = score.toLocaleString();
+            document.getElementById('goTime').innerText = formatTime(Math.floor(survivalTime));
+            document.getElementById('goBlocks').innerText = blocksChomped;
+            document.getElementById('goCombo').innerText = `${maxCombo}x`;
+            document.getElementById('goHighScore').innerText = highScore.toLocaleString();
+
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const secs = Math.floor(seconds % 60).toString().padStart(2, '0');
+            return `${mins}:${secs}`;
+        }
+
+        function updateHUD() {
+            document.getElementById('hudScore').innerText = score.toString().padStart(5, '0');
+            document.getElementById('hudTimer').innerText = formatTime(Math.floor(survivalTime));
+
+            // Update Hearts
+            const heartsContainer = document.getElementById('livesContainer');
+            heartsContainer.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const heart = document.createElement('i');
+                heart.className = `fa-solid fa-heart ${i < lives ? 'text-red-500' : 'text-gray-700'}`;
+                heartsContainer.appendChild(heart);
+            }
+
+            // Combo Banner
+            const comboHud = document.getElementById('hudCombo');
+            if (comboCount > 1) {
+                comboHud.innerText = `${comboCount}x COMBO!`;
+                comboHud.classList.remove('opacity-0');
+            } else {
+                comboHud.classList.add('opacity-0');
+            }
+        }
+
+        // --- UPDATE GAME LOGIC ---
+        function update(deltaTime) {
+            if (gameState !== 'PLAYING') return;
+
+            // Accumulate active survival time cleanly in seconds
+            survivalTime += deltaTime;
+            updateHUD();
+
+            // Update Player
+            player.update();
+
+            // Target speed scaling based on exact seconds survived
+            const targetX = arenaCenter.x;
+            const targetY = arenaCenter.y;
+
+            // Spawn Blocks dynamically (Ramps up difficulty)
+            spawnTimer++;
+            const currentInterval = Math.max(25, spawnInterval - Math.floor(survivalTime / 5));
+            if (spawnTimer >= currentInterval) {
+                blocks.push(new Block());
+                spawnTimer = 0;
+            }
+
+            // Spawn Power Pellets periodically (~10-12s)
+            powerPelletTimer++;
+            if (powerPelletTimer >= 600) {
+                spawnPowerPellet();
+                powerPelletTimer = 0;
+            }
+
+            // Update Power Pellets & Collision with Player
+            let pelletCollected = false;
+            for (let i = powerPellets.length - 1; i >= 0; i--) {
+                const pellet = powerPellets[i];
+                pellet.update();
+
+                const dist = Math.hypot(player.x - pellet.x, player.y - pellet.y);
+                if (dist < player.radius + pellet.radius) {
+                    powerPellets.splice(i, 1);
+                    player.invulnerableTimer = 90; // Grant absolute invulnerability frames
+                    pelletCollected = true;
+                    triggerColorWheel();
+                    break;
+                }
+            }
+
+            // If a pellet was collected this frame, bypass block damage logic
+            if (pelletCollected || gameState !== 'PLAYING') return;
+
+            // Get Mouth position during chomping
+            const mouth = player.getMouthPosition();
+
+            // Update Blocks
+            for (let i = blocks.length - 1; i >= 0; i--) {
+                const b = blocks[i];
+                b.update();
+
+                // 1. Check Chomp / Mouth Collision
+                if (player.isChomping) {
+                    const distToMouth = Math.hypot(mouth.x - b.x, mouth.y - b.y);
+                    if (distToMouth < mouth.radius + b.size / 2) {
+                        // MATCHING COLOR: DESTROY BLOCK
+                        if (b.colorKey === player.colorKey) {
+                            sound.playCrunch();
+                            createExplosion(b.x, b.y, COLOR_MAP[b.colorKey].hex);
+
+                            comboCount++;
+                            if (comboCount > maxCombo) maxCombo = comboCount;
+
+                            const pts = 100 * comboCount;
+                            score += pts;
+                            blocksChomped++;
+
+                            floatingTexts.push(new FloatingText(b.x, b.y, `+${pts}`, COLOR_MAP[b.colorKey].hex));
+                            blocks.splice(i, 1);
+                            updateHUD();
+                            continue;
+                        } else {
+                            // WRONG COLOR: TAKE DAMAGE & KNOCKBACK
+                            if (player.invulnerableTimer === 0) {
+                                sound.playDamage();
+                                triggerScreenShake(12);
+                                lives--;
+                                comboCount = 0;
+                                player.invulnerableTimer = 40; // ~0.6s invulnerability
+
+                                // Knockback
+                                const kbAngle = Math.atan2(player.y - b.y, player.x - b.x);
+                                player.vx += Math.cos(kbAngle) * 12;
+                                player.vy += Math.sin(kbAngle) * 12;
+
+                                floatingTexts.push(new FloatingText(player.x, player.y, `-1 HEART`, '#FF4136'));
+                                createExplosion(player.x, player.y, '#FF4136', 10);
+                                updateHUD();
+
+                                if (lives <= 0) {
+                                    handleGameOver();
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Direct Body Touch with wrong block causes damage if not chomping
+                const distToBody = Math.hypot(player.x - b.x, player.y - b.y);
+                if (distToBody < player.radius + b.size / 2) {
+                    if (b.colorKey !== player.colorKey && player.invulnerableTimer === 0) {
+                        sound.playDamage();
+                        triggerScreenShake(12);
+                        lives--;
+                        comboCount = 0;
+                        player.invulnerableTimer = 40;
+
+                        // Knockback
+                        const kbAngle = Math.atan2(player.y - b.y, player.x - b.x);
+                        player.vx += Math.cos(kbAngle) * 10;
+                        player.vy += Math.sin(kbAngle) * 10;
+
+                        floatingTexts.push(new FloatingText(player.x, player.y, `OUCH!`, '#FF4136'));
+                        updateHUD();
+
+                        if (lives <= 0) {
+                            handleGameOver();
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Update Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                if (particles[i].alpha <= 0) particles.splice(i, 1);
+            }
+
+            // Update Floating Texts
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                floatingTexts[i].update();
+                if (floatingTexts[i].alpha <= 0) floatingTexts.splice(i, 1);
+            }
+
+            // Decouple Screen Shake
+            if (screenShake > 0) screenShake *= 0.88;
+            if (screenShake < 0.1) screenShake = 0;
+        }
+
+        // --- RENDER GAME ---
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+
+            // Apply Screen Shake Translation
+            if (screenShake > 0) {
+                const offsetX = (Math.random() - 0.5) * screenShake * 2;
+                const offsetY = (Math.random() - 0.5) * screenShake * 2;
+                ctx.translate(offsetX, offsetY);
+            }
+
+            // Draw Background Grid / Arena Pattern
+            ctx.fillStyle = '#0f141d';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Outer Circular Arena Ring
+            ctx.beginPath();
+            ctx.arc(arenaCenter.x, arenaCenter.y, arenaRadius, 0, Math.PI * 2);
+            ctx.fillStyle = '#161b22';
+            ctx.fill();
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = '#30363d';
+            ctx.stroke();
+
+            // Inner Decorative Ring
+            ctx.beginPath();
+            ctx.arc(arenaCenter.x, arenaCenter.y, arenaRadius * 0.5, 0, Math.PI * 2);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+            ctx.stroke();
+
+            // Render Arena Launcher Spokes/Pipes at perimeter
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+                const px = arenaCenter.x + Math.cos(a) * arenaRadius;
+                const py = arenaCenter.y + Math.sin(a) * arenaRadius;
+                ctx.beginPath();
+                ctx.arc(px, py, 14, 0, Math.PI * 2);
+                ctx.fillStyle = '#21262d';
+                ctx.fill();
+                ctx.strokeStyle = '#484f58';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+                // Draw Power Pellets
+                powerPellets.forEach(pellet => pellet.draw(ctx));
+
+                // Draw Blocks
+                blocks.forEach(b => b.draw(ctx));
+
+                // Draw Player
+                if (player) player.draw(ctx);
+
+                // Draw Particles
+                particles.forEach(p => p.draw(ctx));
+
+                // Draw Floating Text FX
+                floatingTexts.forEach(ft => ft.draw(ctx));
+            }
+
+            ctx.restore();
+        }
+
+        // --- MAIN GAME LOOP ---
+        function gameLoop(now) {
+            if (!lastFrameTime) lastFrameTime = now;
+            const deltaTime = (now - lastFrameTime) / 1000;
+            lastFrameTime = now;
+
+            update(deltaTime);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- CONTROLS & EVENT LISTENERS ---
+
+        // Keyboard listeners
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+
+            if (e.code === 'Space' && gameState === 'PLAYING') {
+                e.preventDefault();
+                player.chomp();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // Mouse click to chomp inside active game
+        canvas.addEventListener('mousedown', (e) => {
+            sound.init();
+            if (gameState === 'PLAYING') {
+                player.chomp();
+            }
+        });
+
+        // Color Picker in Start Menu
+        document.querySelectorAll('.color-select-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                sound.init();
+                // Clear active ring
+                document.querySelectorAll('.color-select-btn').forEach(b => b.classList.remove('ring-white', 'scale-105'));
+
+                const target = e.currentTarget;
+                selectedColor = target.getAttribute('data-color');
+                target.classList.add('ring-white', 'scale-105');
+            });
+        });
+
+        // Set Red default active
+        document.querySelector('.color-select-btn[data-color="red"]').classList.add('ring-white', 'scale-105');
+
+        // Color Wheel Modal Buttons
+        document.querySelectorAll('.wheel-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const color = e.currentTarget.getAttribute('data-color');
+                selectNewColor(color);
+            });
+        });
+
+        // Start & Restart Buttons
+        document.getElementById('startBtn').addEventListener('click', () => {
+            sound.init();
+            initGame();
+        });
+
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            sound.init();
+            initGame();
+        });
+
+        // Touch Virtual Joystick Controls
+        const touchJoystick = document.getElementById('touchJoystick');
+        const touchKnob = document.getElementById('touchKnob');
+        let joyActive = false;
+        let joyOrigin = { x: 0, y: 0 };
+
+        touchJoystick.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            sound.init();
+            joyActive = true;
+            const rect = touchJoystick.getBoundingClientRect();
+            joyOrigin = {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2
+            };
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            if (!joyActive) return;
+            const touch = e.touches[0];
+            const dx = touch.clientX - joyOrigin.x;
+            const dy = touch.clientY - joyOrigin.y;
+            const dist = Math.hypot(dx, dy);
+            const maxRadius = 40;
+
+            const angle = Math.atan2(dy, dx);
+            const moveDist = Math.min(dist, maxRadius);
+
+            const knobX = Math.cos(angle) * moveDist;
+            const knobY = Math.sin(angle) * moveDist;
+
+            touchKnob.style.transform = `translate(${knobX}px, ${knobY}px)`;
+
+            touchMove.x = knobX / maxRadius;
+            touchMove.y = knobY / maxRadius;
+        });
+
+        window.addEventListener('touchend', () => {
+            joyActive = false;
+            touchKnob.style.transform = `translate(0px, 0px)`;
+            touchMove = { x: 0, y: 0 };
+        });
+
+        document.getElementById('touchChompBtn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            sound.init();
+            if (gameState === 'PLAYING') {
+                player.chomp();
+            }
+        });
+
+        // Update High score on main menu
+        document.getElementById('startHighScore').innerText = highScore.toLocaleString();
+
+        // Start animation loop on window load
+        window.onload = function () {
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
